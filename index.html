@@ -259,6 +259,10 @@ textarea { resize: vertical; min-height: 64px; }
 .viewer .vtitle { font-weight: 600; font-size: 1.1rem; }
 .viewer .vclose { border: 0; background: #f1f2f6; color: #15161d; border-radius: 999px; padding: 10px 20px; font-weight: 600; }
 .viewer .vbal { color: #6b6e7b; font-variant-numeric: tabular-nums; }
+.viewer .vcode { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.viewer .vcode svg { display: block; width: 100%; height: auto; max-height: 45vh; background: #fff; }
+.viewer .vnum { font-size: 1.35rem; font-weight: 600; letter-spacing: .08em; font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; }
+.num-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 14px; border-radius: 18px; }
 .toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 14px; z-index: 40; font-weight: 500; max-width: calc(100% - 32px); box-shadow: var(--shadow); }
 
 /* ===== Stats, expiry alert, days-left badges, spend progress, activity page, bottom menu ===== */
@@ -453,6 +457,7 @@ textarea { resize: vertical; min-height: 64px; }
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Gift card barcode">
   <div class="vbar"><div><div class="vtitle" id="vTitle"></div><div class="vbal" id="vBal"></div></div><button class="vclose" id="vClose" type="button">Done</button></div>
   <img id="vImg" alt="Gift card screenshot">
+  <div class="vcode" id="vCode" hidden><div id="vBars"></div><div class="vnum" id="vNum"></div></div>
   <div class="vbal">Turn your screen brightness up if the scanner struggles.</div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -702,7 +707,7 @@ textarea { resize: vertical; min-height: 64px; }
       when = "Added " + ageText(age);
       whenCls = "when" + (c.status !== "used" && ageKind(age) ? " " + ageKind(age) : "");
     } else { when = "No expiry"; whenCls = "when"; }
-    var sub = c.status === "used" ? "Used up" : (c.initialP && c.initialP !== c.balanceP ? "of " + money(c.initialP) : (c.hasImage ? "Barcode saved" : ""));
+    var sub = c.status === "used" ? "Used up" : (c.initialP && c.initialP !== c.balanceP ? "of " + money(c.initialP) : ((c.hasImage || c.number) ? "Barcode saved" : ""));
     var badge = el("span", { class: "badge", "aria-hidden": "true", text: initials(c.store) });
     paint(badge, c.store, false);
     var urgentRow = c.status !== "used" && d !== null && d >= 0 && d <= 7 && c.balanceP > 0;
@@ -723,7 +728,7 @@ textarea { resize: vertical; min-height: 64px; }
     var pct = c.initialP > 0 ? Math.max(0, Math.min(100, Math.round(c.balanceP / c.initialP * 100))) : 100;
     var ex = expiryInfo(c);
     var tAge = ageDays(c);
-    var info = ex ? ex.text : (tAge !== null ? "Added " + ageText(tAge) : (c.hasImage ? "Barcode saved" : "No expiry"));
+    var info = ex ? ex.text : (tAge !== null ? "Added " + ageText(tAge) : ((c.hasImage || c.number) ? "Barcode saved" : "No expiry"));
     var attrs = asFace
       ? { class: "tile" + (c.status === "used" ? " used" : ""), role: "img", "aria-label": (c.store || "Card") + " gift card, " + money(c.balanceP) + " left" }
       : { class: "tile" + (c.status === "used" ? " used" : ""), type: "button", "aria-label": (c.store || "Card") + ", " + money(c.balanceP) + " left, " + holderLabel(c.holder), onclick: function () { openDetail(c.id); } };
@@ -1014,6 +1019,11 @@ textarea { resize: vertical; min-height: 64px; }
         barcodeIcon(), el("span", { text: "Show barcode to pay" })
       ]));
     }
+    if (c.number && code128(c.number)) {
+      sheet.appendChild(el("button", { class: "btn num-btn" + (c.hasImage ? "" : " primary shot-btn"), type: "button", id: "showNumCode", onclick: function () { openViewer(c.id, "number"); } }, [
+        barcodeIcon(), el("span", { text: c.hasImage ? "Show card number as barcode" : "Show barcode to pay" })
+      ]));
+    }
 
     var kv = el("dl", { class: "kv" });
     var ad = addedDate(c), ag = ageDays(c);
@@ -1140,7 +1150,7 @@ textarea { resize: vertical; min-height: 64px; }
         el("label", { for: "fPin" }, ["PIN (optional)", el("input", { id: "fPin", autocomplete: "off", inputmode: "numeric" })])
       ]),
       el("label", { for: "fNotes" }, ["Notes (optional)", el("textarea", { id: "fNotes", placeholder: "e.g. only works in store, not online" })]),
-      el("p", { class: "note", text: "Card numbers and PINs are only needed if there's no screenshot. They stay hidden until you tap Show." }),
+      el("p", { class: "note", text: "If you type a card number, the app can show it as a barcode to scan at the till. Numbers and PINs stay hidden until you tap Show." }),
       err,
       el("div", { class: "actions" }, [
         el("button", { class: "btn primary", type: "submit", id: "fSave", text: c ? "Save changes" : "Add card" }),
@@ -1268,14 +1278,67 @@ textarea { resize: vertical; min-height: 64px; }
     return svg;
   }
 
+  var C128 = "11011001100 11001101100 11001100110 10010011000 10010001100 10001001100 10011001000 10011000100 10001100100 11001001000 11001000100 11000100100 10110011100 10011011100 10011001110 10111001100 10011101100 10011100110 11001110010 11001011100 11001001110 11011100100 11001110100 11101101110 11101001100 11100101100 11100100110 11101100100 11100110100 11100110010 11011011000 11011000110 11000110110 10100011000 10001011000 10001000110 10110001000 10001101000 10001100010 11010001000 11000101000 11000100010 10110111000 10110001110 10001101110 10111011000 10111000110 10001110110 11101110110 11010001110 11000101110 11011101000 11011100010 11011101110 11101011000 11101000110 11100010110 11101101000 11101100010 11100011010 11101111010 11001000010 11110001010 10100110000 10100001100 10010110000 10010000110 10000101100 10000100110 10110010000 10110000100 10011010000 10011000010 10000110100 10000110010 11000010010 11001010000 11110111010 11000010100 10001111010 10100111100 10010111100 10010011110 10111100100 10011110100 10011110010 11110100100 11110010100 11110010010 11011011110 11011110110 11110110110 10101111000 10100011110 10001011110 10111101000 10111100010 11110101000 11110100010 10111011110 10111101110 11101011110 11110101110 11010000100 11010010000 11010011100 1100011101011".split(" ");
+  // Code 128 encoder. Returns a string of 1s (bars) and 0s (spaces), or null if the text can't be encoded.
+  function code128(text) {
+    var s = String(text || "").trim();
+    if (/^[\d\s-]+$/.test(s)) s = s.replace(/[\s-]/g, "");
+    if (!s || s.length > 60) return null;
+    for (var i = 0; i < s.length; i++) { var k = s.charCodeAt(i); if (k < 32 || k > 126) return null; }
+    var codes = [], set, p = 0;
+    function digitRun(at) { var n = 0; while (at + n < s.length && /\d/.test(s[at + n])) n++; return n; }
+    var first = digitRun(0);
+    if (first >= 4 || (first === s.length && first >= 2 && first % 2 === 0)) { set = "C"; codes.push(105); }
+    else { set = "B"; codes.push(104); }
+    while (p < s.length) {
+      var run = digitRun(p);
+      if (set === "C") {
+        if (run >= 2) { codes.push(+s.substr(p, 2)); p += 2; continue; }
+        set = "B"; codes.push(100); continue;
+      }
+      // set B: switch to C for long digit runs (even count only, odd leftover stays in B first)
+      if (run >= 6 || (run >= 4 && p + run === s.length)) {
+        if (run % 2) { codes.push(s.charCodeAt(p) - 32); p++; }
+        set = "C"; codes.push(99); continue;
+      }
+      codes.push(s.charCodeAt(p) - 32); p++;
+    }
+    var sum = codes[0];
+    for (var j = 1; j < codes.length; j++) sum += codes[j] * j;
+    codes.push(sum % 103);
+    return codes.map(function (x) { return C128[x]; }).join("") + C128[106];
+  }
+
+  // Draws Code 128 bars as a crisp SVG with a white quiet zone on both sides.
+  function barcodeSvg(bits) {
+    var ns = "http://www.w3.org/2000/svg", q = 12, w = bits.length + q * 2, h = Math.round(w * 0.32);
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + w + " " + h); svg.setAttribute("shape-rendering", "crispEdges");
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Barcode of the card number");
+    var bg = document.createElementNS(ns, "rect"); bg.setAttribute("width", w); bg.setAttribute("height", h); bg.setAttribute("fill", "#fff"); svg.appendChild(bg);
+    for (var i = 0; i < bits.length; i++) {
+      if (bits[i] !== "1") continue;
+      var n = 1; while (bits[i + n] === "1") n++;
+      var r = document.createElementNS(ns, "rect");
+      r.setAttribute("x", q + i); r.setAttribute("width", n); r.setAttribute("height", h); r.setAttribute("fill", "#000");
+      svg.appendChild(r); i += n - 1;
+    }
+    return svg;
+  }
+
   var wakeLock = null;
-  function openViewer(id) {
+  function openViewer(id, kind) {
     var c = byId(id); if (!c) return;
     $("vTitle").textContent = c.store || "Gift card";
     $("vBal").textContent = money(c.balanceP) + " left";
     var img = $("vImg"); img.removeAttribute("src");
+    var bits = kind === "number" ? code128(c.number) : null;
+    img.hidden = !!bits; $("vCode").hidden = !bits;
     $("viewer").hidden = false;
-    loadImage(id).then(function (u) {
+    if (bits) {
+      $("vBars").textContent = ""; $("vBars").appendChild(barcodeSvg(bits));
+      $("vNum").textContent = c.number;
+    } else loadImage(id).then(function (u) {
       if (u) img.src = u;
       else { $("viewer").hidden = true; toast("Couldn't load the screenshot. Check your connection and try again."); }
     });
@@ -1288,6 +1351,7 @@ textarea { resize: vertical; min-height: 64px; }
   }
   $("vClose").addEventListener("click", closeViewer);
   $("vImg").addEventListener("click", closeViewer);
+  $("vCode").addEventListener("click", closeViewer);
 
   function showShotPreview(url, existing) {
     var img = $("fShotImg"); if (!img) return;
