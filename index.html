@@ -1049,6 +1049,10 @@ textarea { resize: vertical; min-height: 64px; }
         errBox,
         el("div", { class: "actions" }, [
           el("button", { class: "btn primary", type: "submit", text: "Take off balance" }),
+          c.balanceP > 0 ? el("button", { class: "btn", type: "button", text: "Use all " + money(c.balanceP), onclick: function () {
+            var cur = byId(c.id) || c, a = $("amt"); a.value = (cur.balanceP / 100).toFixed(2); $("amtErr").textContent = "";
+            toast("Filled in " + money(cur.balanceP) + ". Tap Take off balance to confirm."); a.focus();
+          } }) : null,
           el("button", { class: "btn", type: "button", text: "Add money", onclick: function () { applyAmount(c.id, 1); } })
         ])
       ]);
