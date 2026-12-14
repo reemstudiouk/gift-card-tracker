@@ -219,7 +219,9 @@ details.used-wrap .grid { margin-top: 12px; }
 .sheet::before { content: ""; position: absolute; top: 9px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: var(--line); }
 @media (min-width: 700px) { .scrim { align-items: center; } .sheet { border-radius: 28px; } .sheet::before { display: none; } }
 @keyframes up { from { transform: translateY(40px); opacity: .5; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .tile, .btn { transition: none; } }
+@keyframes nudge { 0%,100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.sheet.nudge { animation: nudge .25s ease; }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet.nudge { animation: none; } .tile, .btn { transition: none; } }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .sheet-head .x { flex: none; width: 36px; height: 36px; background: var(--field); box-shadow: none; font-size: .9rem; }
 .sheet .tile { cursor: default; flex: none; }
@@ -955,7 +957,27 @@ textarea { resize: vertical; min-height: 64px; }
     $("scrim").hidden = true; $("sheet").textContent = ""; mode = null; openId = null; editId = null; revealed = {};
     if (lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) {}
   }
-  $("scrim").addEventListener("click", function (e) { if (e.target === $("scrim")) closeSheet(); });
+  // A tap outside the popup closes it only when nothing could be lost.
+  // Forms (add/edit card, settings) and any typed-in field stay open:
+  // use the X or Cancel instead.
+  function sheetHasInput() {
+    if (mode === "form" || mode === "settings") return true;
+    var fields = $("sheet").querySelectorAll("input, textarea");
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      if (f.type === "checkbox" || f.type === "radio" || f.type === "file" || f.type === "hidden") continue;
+      if (f.value.trim()) return true;
+    }
+    return false;
+  }
+  $("scrim").addEventListener("click", function (e) {
+    if (e.target !== $("scrim")) return;
+    if (sheetHasInput()) {
+      var sh = $("sheet"); sh.classList.remove("nudge"); void sh.offsetWidth; sh.classList.add("nudge");
+      return;
+    }
+    closeSheet();
+  });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     if (!$("viewer").hidden) closeViewer(); else if (!$("scrim").hidden) closeSheet();
