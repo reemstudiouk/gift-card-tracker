@@ -1573,7 +1573,8 @@ textarea { resize: vertical; min-height: 64px; }
     function collRef(name) {
       return {
         doc: function (id) { return docRef(name + "/" + (id || uid() + uid())); },
-        onSnapshot: function (next) {
+        onSnapshot: function (opts, next) {
+          if (typeof opts === "function") next = opts;
           return listen(function () {
             var docs = Object.keys(data).filter(function (k) { var p = k.split("/"); return p.length === 2 && p[0] === name; }).map(snapDoc);
             next({ docs: docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false } });
@@ -1630,7 +1631,10 @@ textarea { resize: vertical; min-height: 64px; }
     var timer = setTimeout(function () {
       setStatus(loaded ? "Can't reach your saved cards right now. What you see may be out of date." : "Can't reach your saved cards yet. Check your connection; the app keeps trying.");
     }, 10000);
-    unsubs.push(db.collection("cards").onSnapshot(function (snap) {
+    // includeMetadataChanges: with offline storage on, the first answer comes from this device's copy.
+    // When the server then confirms the same cards, Firestore only sends that news if we ask for metadata changes;
+    // without it the app never hears "you're online" and wrongly warns after 10 seconds.
+    unsubs.push(db.collection("cards").onSnapshot({ includeMetadataChanges: true }, function (snap) {
       cards = snap.docs.map(function (s) { var o = Object.assign({}, s.data()); o.id = s.id; o.balanceP = Number(o.balanceP) || 0; o.initialP = Number(o.initialP) || 0; return o; });
       if (!snap.metadata.fromCache) { clearTimeout(timer); if (!readOnly && !demo) setStatus(""); }
       loaded = true; render(); prefetchImages();
